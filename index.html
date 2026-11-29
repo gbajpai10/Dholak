@@ -115,6 +115,7 @@ select{min-height:44px;font:16px Mukta,sans-serif;background:#2a0b15;color:var(-
   </div>
   <div class="beats" id="beats"></div>
   <div class="next" id="next"></div>
+  <p class="next" id="snd" style="color:var(--gold)"></p>
 </section>
 
 <section class="deck">
@@ -169,6 +170,7 @@ select{min-height:44px;font:16px Mukta,sans-serif;background:#2a0b15;color:var(-
     <div class="slab"><span>Deeper</span><span>Tighter</span></div>
     <label>Volume<input type="range" id="vol" min="0" max="100" value="80"></label>
     <label class="tog"><input type="checkbox" id="spoon"> Chammach (spoon) on every beat</label>
+    <p class="hint">No sound on iPhone? Turn the silent switch off and turn the volume up.</p>
     <p class="hint">Keys: Space play/stop · ↑ ↓ tempo · M L T C moves · 1–6 taal · F finish</p>
   </div>
 </section>
@@ -203,15 +205,28 @@ const save=()=>{try{localStorage.setItem('dholak',JSON.stringify({trebleSt:S.tre
 let ctx=null,out=null,NB=null,ready=null,lastLeft=null,lastSlice=null;const BUF={};
 const CLS={Dha:['Dha','Dhi'],Dhi:['Dhi','Dha'],Dhin:['Dhi','Dha'],Ge:['Ge'],Ka:['Ge'],Na:['Na','Ta'],Ta:['Ta','Na'],Tin:['Tin','Ta'],Ti:['Tin','Ta'],Te:['Ta','Tin']};
 const HEAD={Ge:1,Dha:3,Dhi:3,Na:2,Ta:2,Tin:2,ghost:0};
+/* iPhone: play as media so the silent switch doesn't mute it */
+let unlocked=false;
+function unlockIOS(){
+  if(unlocked)return;unlocked=true;
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  try{const sr=8000,n=800,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+    w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+    v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+    const a=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));a.loop=true;a.setAttribute('playsinline','');a.play().catch(()=>{});
+  }catch(e){}
+}
 function decode(ab){return new Promise(res=>{try{ctx.decodeAudioData(ab,b=>res(b),()=>res(null))}catch(e){res(null)}})}
 function initAudio(){
+  unlockIOS();
   if(!ctx){
     ctx=new (window.AudioContext||window.webkitAudioContext)();
-    const comp=ctx.createDynamicsCompressor();comp.threshold.value=-1;comp.ratio.value=2;
+    const comp=ctx.createDynamicsCompressor();comp.threshold.value=-2;comp.ratio.value=12;comp.knee.value=0;comp.attack.value=0.001;comp.release.value=0.08;
     out=ctx.createGain();out.gain.value=S.vol;out.connect(comp);comp.connect(ctx.destination);
     NB=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
     const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    ready=Promise.all(Object.keys(LOOPS).map(k=>{const bin=atob(LOOPS[k]),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return decode(u.buffer).then(b=>{if(b)BUF[k]=b})}));
+    ready=Promise.all(Object.keys(LOOPS).map(k=>{const bin=atob(LOOPS[k]),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return decode(u.buffer).then(b=>{if(b)BUF[k]=b})})).then(()=>{const n=Object.keys(BUF).length;window.__dholak={bufs:n,state:ctx.state};
+      $('snd').textContent=n?'':'Could not load the dholak sounds on this browser. Try Chrome or Safari, updated.'});
   }
   if(ctx.state!=='running')ctx.resume();
   return ready;
@@ -415,6 +430,7 @@ function finish(){if(!S.playing)return;S.build=false;$('build').checked=false;S.
 function nudge(d){S.build=false;$('build').checked=false;S.target=Math.max(40,Math.min(240,S.target+d))}
 function pad(b){$('bigbol').textContent=DEV[b]||b;initAudio().then(()=>flash(strike(b,ctx.currentTime+0.005,0.95)))}
 
+document.addEventListener('visibilitychange',()=>{if(ctx&&!document.hidden&&ctx.state!=='running')ctx.resume()});
 $('play').onclick=()=>S.playing?stop():start();
 $('finish').onclick=finish;
 $('taals').onclick=e=>{const b=e.target.closest('[data-t]');if(b)chooseTaal(b.dataset.t)};
