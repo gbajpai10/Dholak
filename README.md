@@ -9,3 +9,9 @@ Play the Indian dholak without knowing how to play: pick a taal and steer it liv
 - Switch taals through a tihai, play strokes by hand, adjust pitch, add a spoon (chammach)
 
 Single static page (`index.html`), hosted on GitHub Pages.
+
+## Sounds
+
+All sounds come from real dholak recordings (`sounds/`):
+- `loop_*.wav` — full grooves, played back stroke by stroke so they keep their original feel at any tempo
+- `kit/*.wav` — single strokes (Dha, Dhi, Ge, Na, Ta, Tin, ghost) cut from those grooves, with their natural ring restored, used by the classic taals and moves
