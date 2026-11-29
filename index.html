@@ -308,28 +308,41 @@ function theka(key,L){
     ev.push({bol:b,dur,pos,v,sw:((SW[subs.length]||[])[si]||0)/L});pos+=dur})});
   return {ev,n:T.n,kind:'theka'};
 }
-function units(arr,u,kind,start){let pos=start||0;return arr.map(b=>{const e={bol:b,dur:u,pos};pos+=u;return e})}
-const MUK=['Ge','ti','Na','Ge','Dha','ti','Na','Ge'],LAG=['Dha','ti','Ge','Na','Ge~','ti','Dhi','Na'];
+function units(arr,u,kind,start){
+  const per=Math.round(1/u),SW={4:[0,0.042,0,0.057],2:[0,0.035]}[per]||[];
+  let pos=start||0;return arr.map((b,i)=>{const ghost=b[0]===b[0].toLowerCase()&&b!=='-';
+    const e={bol:b,dur:u,pos,v:ghost?0.42:0.82+Math.random()*0.08,sw:SW[Math.round(pos/u)%per]||0};pos+=u;return e})}
+const MUK=['Ge','ti','Na','Ge','Dha','ti','Na','Ge'],LAG=['Dha','ti','Ge','Na','Ge~','ti','Dhi','na','Dha','ti','Ge','Na','Ka','ti','Dhi','Na'];
 function mukhda(key){
-  const T=TAALS[key],half=Math.floor(T.n/2),th=theka(key,1).ev.filter(e=>e.pos<half-1e-6),cnt=(T.n-half)*2;
+  const T=TAALS[key],half=Math.floor(T.n/2),th=theka(key,1).ev.filter(e=>e.pos<half-1e-6),fu=S.bpm<110?0.25:0.5,cnt=Math.round((T.n-half)/fu);
   const f=Array.from({length:cnt},(_,i)=>MUK[i%MUK.length]);f[cnt-2]='Ti';f[cnt-1]='Na';
-  return {ev:th.concat(units(f,0.5,'',half)),n:T.n,kind:'mukhda'};
+  return {ev:th.concat(units(f,fu,'',half)),n:T.n,kind:'mukhda'};
 }
 function laggi(key){
-  const T=TAALS[key],u=1/Math.max(2,S.laya),cnt=T.n/u;
+  const T=TAALS[key],u=1/Math.max(S.bpm<110?4:2,S.laya),cnt=T.n/u;
   return {ev:units(Array.from({length:cnt},(_,i)=>LAG[i%LAG.length]),u),n:T.n,kind:'laggi'};
 }
-const PRE=['Dha','Ti','Te','Ka','Ta','Ge','Na','Ti','Te','Ka','Ta','Ge','Na','Ge','Ti','Te'];
+const PRE=['Dha','ti','Te','Ka','Ta','Ge','Na','ti','Te','Ka','Ta','ti','Ge','Na','Ge','Na'];
 function tihai(key,cycles){
-  const T=TAALS[key],u=0.5,M=cycles*T.n/u;
-  for(const k of [17,15,13,11,9,7,5,3]){
-    const r=M+1-3*k;if(r<0||r%2)continue;const g=r/2;if(g>k)continue;
+  const T=TAALS[key];
+  for(const u of (S.bpm<120?[0.25,0.5]:[0.5,0.25])){const M=Math.round(cycles*T.n/u);
+  const opts=[];for(const k of [17,15,13,11,9,7,5,3]){const r=M+1-3*k;if(r<0||r%2)continue;const g=r/2;if(g<=k)opts.push([k,g])}
+  opts.sort((a,b)=>((a[1]>=1&&a[1]<=a[0]/2)?0:1)-((b[1]>=1&&b[1]<=b[0]/2)?0:1));
+  for(const [k,g] of opts){
     const ph=PRE.slice(PRE.length-(k-1)).concat('Dha'),gap=Array(g).fill('-');
     const seq=ph.concat(gap,ph,gap,ph.slice(0,-1));
-    const ev=units(seq,u);ev.forEach((e,i)=>{if(e.bol==='Dha'&&(i===k-1||i===2*k+g-1))e.acc=1});
+    const ev=units(seq,u);ev.forEach((e,i)=>{if(e.bol==='Dha'&&(i===k-1||i===2*k+g-1))e.acc=1;if(i===0||i===k+g||i===2*(k+g))e.v=1});
     return {ev,n:T.n,kind:cycles>1?'chakradar':'tihai',land:true};
-  }
+  }}
   return theka(key,1);
+}
+/* every stroke sits at its exact position: duration = gap to the next stroke, last one fills to the cycle end */
+function fit(sg,cycles){
+  if(!sg)return sg;const total=sg.n*(cycles||1);
+  sg.ev=sg.ev.filter(e=>e.pos<total-1e-9).sort((a,b)=>a.pos-b.pos);
+  sg.ev.forEach((e,i)=>{const nx=i+1<sg.ev.length?sg.ev[i+1].pos:total;e.dur=nx-e.pos});
+  if(sg.ev.length&&sg.ev[0].pos>1e-9)sg.ev.unshift({bol:'-',pos:0,dur:sg.ev[0].pos});
+  return sg;
 }
 function nextSegment(){
   while(S.queue.length){
@@ -339,13 +352,13 @@ function nextSegment(){
     break;
   }
   const q=S.queue.shift();renderQueue();
-  if(!q)return theka(S.taal,S.laya);
+  if(!q)return fit(theka(S.taal,S.laya));
   if(q.type==='stop')return null;
-  if(q.type==='mukhda')return mukhda(S.taal);
-  if(q.type==='laggi')return laggi(S.taal);
-  if(q.type==='tihai')return tihai(S.taal,1);
-  if(q.type==='long')return tihai(S.taal,2);
-  return theka(S.taal,S.laya);
+  if(q.type==='mukhda')return fit(mukhda(S.taal));
+  if(q.type==='laggi')return fit(laggi(S.taal));
+  if(q.type==='tihai')return fit(tihai(S.taal,1));
+  if(q.type==='long')return fit(tihai(S.taal,2),2);
+  return fit(theka(S.taal,S.laya));
 }
 
 /* ---------- scheduler ---------- */
